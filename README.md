@@ -1,17 +1,18 @@
 # bRPC介绍
 
+[English](README_EN.md)
+
 ## 最新消息
 
-- [2026-09-30]：以分支`release-1.15`commit `50a9075de62f1d2b825b902acbfecfddb3d9f314`为基线发布补丁仓v1.0.0版本，支持bRPC框架优化。
+- [2026-11-23]  提供 URMA 补丁。以 BoostKit `master` 的 `82ff823902379eb68b0875ab179995ea6a7627c8` 为源码基线，应用后对应 `dev_brpc_urma` 的 `546b65cd8f445405a8726c2c98da19f2586605af`。
 
 ## 项目介绍
 
 bRPC是用C++语言编写的工业级RPC框架，常用于搜索、存储、机器学习、广告、推荐等高性能系统。
 
+URMA 补丁支持每连接独占 Jetty（exclusive）和多连接共享 JFS/JFR（pooled），并提供 HTTP 驱动的回显程序 `ub_test_http` 与客户端/服务端基准程序 `ub_test`。两个程序均可使用 TCP 作对照。
 
 ## 目录结构
-
-主要目录如下：
 
 ```text
 brpc/
@@ -19,11 +20,12 @@ brpc/
 │   ├── en/                  # 英文文档目录
 │   ├── zh/                  # 中文文档目录
 │   │   ├── api_reference.md # API参考
+│   │   ├── installation_guide.md # 安装指南
 │   │   ├── menu_brpc.md     # 中文文档导航
 │   │   ├── quick_start.md   # 快速入门
 │   │   └── release_notes.md # 版本说明书
 │   └── LICENSE              # 文档许可证
-├── brpc_memfd_batch.patch   # 基于开源bRPC 1.15.0版本，发布的1.0.0版本优化补丁
+├── brpc_urma.patch          # 基于 BoostKit bRPC master 的 URMA 补丁
 ├── LICENSE                  # 软件许可证
 ├── README.md                # 中文项目说明
 └── README_EN.md             # 英文项目说明
@@ -35,12 +37,13 @@ brpc/
 
 ## 快速上手
 
-bRPC新增特性使能的详细步骤，请参见《[快速入门](docs/zh/quick_start.md)》。
+先按[安装指南](docs/zh/installation_guide.md)获取源码、应用补丁并编译两个测试程序，再按[快速入门](docs/zh/quick_start.md)运行 TCP、exclusive URMA 和 pooled URMA 示例。
 
 ## 文档
 
 | 资源名称 | 资源简介 |
 | --------- | --------- |
+| [安装指南](./docs/zh/installation_guide.md) | 编译和部署 bRPC 共享库及测试程序。 |
 | [快速入门](./docs/zh/quick_start.md) | 提供bRPC的快速入门指导。 |
 | [版本说明书](./docs/zh/release_notes.md) | 提供bRPC发布版本的基础信息和特性更新信息。 |
 | [API参考](./docs/zh/api_reference.md) | 提供接口说明、接口调用示例等。 |
@@ -57,7 +60,7 @@ bRPC仓遵循 Apache-2.0许可证，具体请参见[LICENSE文件](LICENSE)。
 
 ## 贡献指南
 
-如果使用过程中有任何问题，或者需要反馈特性需求和bug报告，可以提交isssues联系我们，具体贡献方法可参考[这里](https://gitcode.com/boostkit/community/blob/master/docs/contributor/contributing.md)。
+如果使用过程中有任何问题，或者需要反馈特性需求和bug报告，可以提交issues联系我们，具体贡献方法可参考[这里](https://gitcode.com/boostkit/community/blob/master/docs/contributor/contributing.md)。
 
 ## 建议与交流
 
