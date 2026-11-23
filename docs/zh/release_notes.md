@@ -7,9 +7,9 @@
 <table>
   <tbody>
     <tr><th scope="row">产品名称</th><td>Kunpeng BoostKit</td></tr>
-    <tr><th scope="row">产品版本</th><td>此 URMA 补丁快照未标注 BoostKit 产品版本号</td></tr>
+    <tr><th scope="row">产品版本</th><td>26.3.RC1</td></tr>
     <tr><th scope="row">软件名称</th><td>bRPC</td></tr>
-    <tr><th scope="row">软件版本</th><td>1.18.0（源码 RELEASE_VERSION）</td></tr>
+    <tr><th scope="row">软件版本</th><td>1.1.0</td></tr>
   </tbody>
 </table>
 
@@ -25,7 +25,7 @@
 
 URMA 模式需要与内核驱动匹配的 UMDK 用户态库、设备 provider 和互通的 UB 平面。
 
-## bRPC 1.18.0 URMA 补丁
+## bRPC 1.1.0 URMA 补丁
 
 ### 更新说明
 
@@ -39,7 +39,7 @@ URMA 模式需要与内核驱动匹配的 UMDK 用户态库、设备 provider �
 
 ## 版本配套文档
 
-### bRPC 1.18.0 URMA 补丁配套文档
+### bRPC 1.1.0 URMA 补丁配套文档
 
 | 文档名称 | 内容简介 | 交付形式 |
 | --- | --- | --- |
