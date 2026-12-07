@@ -1,138 +1,79 @@
-# 快速入门
+# URMA 快速入门
 
-本文档提供了bRPC新增memfd、消息自适应批处理特性使能的性能描述和配置步骤，旨在为用户提供bRPC快速入门指导。
+完成[安装指南](installation_guide.md)中的部署。下面用 A 作服务端、B 作客户端，每种模式各跑一轮。
 
-## 环境要求
+## 两端选择传输模式
 
-| 项目 | 说明 |
-| --- | --- |
-| 硬件 | 鲲鹏950处理器 |
-| 操作系统 | openEuler 24.03 |
-| 编译器 | g++ v12版本 |
+在 A、B 各打开一个 Bash 终端，进入运行目录，并在两端选择同一行 `MODE`。每轮结束后按 Ctrl-C 停止前台服务，再切换模式。把 `DEV` 和 `EID` 改为本机实际分配的设备与 EID 索引，pooled 选用支持 CTP 的互通设备。
 
-## 使能优化
+```bash
+cd ~/brpc-run
+export LD_LIBRARY_PATH="$PWD${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+DEV=udmac0d1e2
+EID=0
 
-基于bRPC框架，鲲鹏bRPC可进一步提升bRPC框架通信和消息处理能力。在以下方面进行了优化：
+# TCP
+MODE=(--use_urma=false)
+# exclusive URMA（取消下一行注释以选用）
+# MODE=(--use_urma=true --urma_resource_mode=exclusive --urma_device="$DEV" --urma_eid_index="$EID" --urma_buffer_size=4096 --urma_buffer_count=8192)
+# pooled URMA（取消下一行注释以选用）
+# MODE=(--use_urma=true --urma_resource_mode=pooled --urma_device="$DEV" --urma_eid_index="$EID" --urma_large_transfer=auto)
+```
 
-- 支持MEMFD共享内存通信；
-- 支持输入消息批处理。
+exclusive 示例在两端显式设置 4096 字节注册块。pooled 示例使用默认池容量，并协商大包 READ。TCP 示例用同一套二进制。
 
-### 源码安装bRPC
+## ub_test_http：提交回显任务
 
-1. 获取bRPC源码。
+A、B 分别启动一个实例。B 的 HTTP 接口接收任务，业务请求从 B 发往 A。
 
-   ```bash
-   git clone https://github.com/apache/brpc.git
-   cd brpc
-   git checkout 50a9075de62f1d2b825b902acbfecfddb3d9f314
-   ```
+```bash
+# A
+./ub_test_http "${MODE[@]}" --port=28940
+```
 
-2. 获取并合入补丁。
-   ```bash
-   wget https://raw.gitcode.com/boostkit/brpc/raw/main/brpc_memfd_batch.patch
-   git apply brpc_memfd_batch.patch
-   ```
+```bash
+# B
+./ub_test_http "${MODE[@]}" --port=28941
+```
 
-   使能后目录结构：
+在 B 另开 Bash 终端。把 `A_IP` 换成 B 可达的 A 地址。以下命令发送 64 个 100 KiB 附件，要求 A 回显，结束时打印计数。预期 `completed`、建链数 1、完成 64 次、错误数 0。
 
-      ```text
-      brpc/
-      ├── .github/                 # GitHub工作流及项目配置
-      ├── bazel/                   # Bazel构建支持
-      ├── cmake/                   # CMake构建支持
-      ├── community/               # 社区案例及相关资料
-      ├── docs/                    # 项目文档
-      │   ├── zh/                  # 中文文档
-      │   ├── en/                  # 英文文档
-      │   └── images/              # 文档图片资源
-      ├── example/                 # 功能示例及性能测试程序
-      ├── homebrew-formula/        # Homebrew安装支持
-      ├── java/                    # Java扩展预留目录
-      ├── package/                 # 软件包构建配置
-      ├── python/                  # Python扩展预留目录
-      ├── src/                     # 核心源代码
-      │   ├── brpc/                # RPC框架、协议及传输实现
-      │   │   ├── builtin/         # 内置服务
-      │   │   ├── details/         # 框架内部实现
-      │   │   ├── memfd/           # MEMFD共享内存通信
-      │   │   ├── policy/          # RPC协议与策略实现
-      │   │   └── rdma/            # RDMA通信实现
-      │   ├── bthread/             # 用户态线程库
-      │   ├── butil/               # 基础工具库
-      │   ├── bvar/                # 指标统计组件
-      │   ├── json2pb/             # JSON与Protobuf转换组件
-      │   └── mcpack2pb/           # Mcpack与Protobuf转换组件
-      ├── test/                    # 单元测试与Fuzz测试
-      │   └── fuzzing/             # Fuzz测试及种子语料
-      └── tools/                   # 构建、诊断及辅助工具
-      ```
+```bash
+A_IP=192.0.2.10
+API=http://127.0.0.1:28941/ub_test
+TASK=$(curl -fsS -H 'Content-Type: application/json' --data-binary @- "$API/start" <<JSON | jq -er '.task_id'
+{"servers":["$A_IP:28940"],"thread_num":1,"connection_type":"single","queue_depth":1,
+ "expected_qps":4,"test_iterations":64,"test_seconds":0,"attachment_size":102400,
+ "echo_attachment":true,"max_retry":0}
+JSON
+) && while result=$(curl -fsS "$API/result?task_id=$TASK"); do
+  if [[ $(jq -r '.status' <<<"$result") != running ]]; then
+    jq '{status,error_message,result:(.result | {established_conn_count,total_requests,total_errors})}' <<<"$result"
+    break
+  fi
+  sleep 1
+done
+```
 
+要确认实际传输路径，在任务运行期间访问 A 的 `/connections?console=1`，选择对端为 B 的 `baidu_std` 业务连接，再访问 `/sockets/<SocketId>?console=1`。URMA 成功建链时可见 `state=ESTABLISHED`。管理 HTTP 和业务 RPC 使用不同连接。
 
-## 使用示例（使用benchmark stress_performance进行性能测试）
+## ub_test：运行性能点
 
-1. 编译benchmark stress_performance。
+在 A、B 已设置 `MODE` 的终端执行。先启动 A，再在 B 替换 `A_IP` 并启动客户端。示例的 Protobuf 请求和响应各为 4096 字节，目标为 500 QPS，持续 20 秒。
 
-   ```bash
-   bazel build -c opt //example:stress_performance_client //example:stress_performance_server --define BRPC_WITH_RDMA==false
-   ```
+```bash
+# A
+./ub_test_server "${MODE[@]}" --port=28944 --rsp_size=4096
+```
 
-2. 运行benchmark/server。
+```bash
+# B
+A_IP=192.0.2.10
+./ub_test_client "${MODE[@]}" --servers="$A_IP:28944" --req_size=4096 \
+  --expected_qps=500 --queue_depth=10 --initial_tokens=0 --test_seconds=20 \
+  --connect_timeout_ms=6000 --rpc_timeout_ms=2000 --max_retry=0 --dummy_port=0
+```
 
-   ```bash
-   ./bazel-bin/example/stress_performance_server \
-    --use_rdma=false \
-    --port=10086 \
-    --transport=memfd \
-    --input_message_batch_process_size=-1
-   ```
+先确认 B 输出的 `Total Requests` 大于 0、`Total Errors` 为 0，再查看 `QPS` 和 `99th-Latency`。URMA 两端的启动日志中，exclusive 会打印 `resource_mode=exclusive`，pooled 会打印 `sge_mode=multi` 和 `tp=CTP`。运行期间也可在 A 的 28944 端口按上节方法检查业务连接。
 
-3. 运行benchmark/client。
-
-   ```bash
-   ./bazel-bin/example/stress_performance_client \
-    --use_rdma=false \
-    --transport=memfd \
-    --input_message_batch_process_size=-1 \
-    --protocol=baidu_std    \
-    --connection_type=single     \
-    --servers=127.0.0.1:10086      \
-    --thread_num=1         \
-    --queue_depth=1         \
-    --attachment_size=1024      \
-    --echo_attachment=true       \
-    --load_mode=closed_loop        \
-    --connection_num=1       \
-    --unique_connection_group=false     \
-    --test_seconds=10
-   ```
-
-    回显如下结果说明使能成功。
-
-   ```test
-   [Threads: 1, Depth: 1, Attachment: 1024B, Transport: memfd, Echo: yes, RecordLatency: true, LoadMode: closed_loop, ConnectionType: single, ConnectionNum: 1, RpcTimeoutMs: 10000, ConnectTimeoutMs: 10000, StopGraceMs: 5000, UniqueConnectionGroup: true, ModelConcurrency: 1024]
-   Closed-loop keeps roughly thread_num * queue_depth requests in flight.
-   Avg-Latency: 439, 90th-Latency: 669, 99th-Latency: 995, 99.9th-Latency: 1323, Throughput: 2259.4MB/s, QPS: 2313.622k, Completed: 23142696, Failed: 0, Timeout: 0, PeakInflight: 1024, Server CPU-utilization: 622%, Client CPU-utilization: 3335%
-   ```
-4. 性能对比。
-
-   在相同软硬件环境和压测参数下，对比开源版本原有通信处理路径与启用MEMFD共享内存通信、输入消息自适应批处理后的优化版本。QPS取5次测试的平均值，单位为k。QPS提升比的计算公式如下：
-
-   ```text
-   QPS提升比 = (优化版本QPS Avg - 开源版本QPS Avg) / 开源版本QPS Avg × 100%
-   ```
-
-   测试结果如下：
-
-   | attachment_size | 开源版本QPS Avg（k） | 优化版本QPS Avg（k） | QPS提升比（%） |
-   | --- | ---: | ---: | ---: |
-   | 0 bytes | 2684.100 | 3348.759 | 24.76 |
-   | 1K | 2174.254 | 2418.618 | 11.24 |
-   | 4K | 1486.802 | 1601.845 | 7.74 |
-   | 8K | 1049.357 | 1207.340 | 15.06 |
-   | 100K | 134.602 | 254.740 | 89.25 |
-   | 200K | 68.524 | 137.548 | 100.73 |
-   | 1M | 13.791 | 27.696 | 100.82 |
-   | 8M | 1.582 | 4.010 | 153.48 |
-
-
-   测试结果表明，优化版本在各消息大小下均有提升。其中，100K及以上大消息场景的QPS提升为89.25%～153.48%。
+批量测试 pooled 模式时，在补丁后的源码根目录运行 `python3 example/ub_test/build_package.py --help` 和 `python3 example/ub_test/run_ub_test_matrix.py --help`，查看打包、部署、选择 QPS 和消息大小的参数。矩阵使用 `req_size` 和 `rsp_size` 控制 Protobuf 字段长度。
